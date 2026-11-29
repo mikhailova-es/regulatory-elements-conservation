@@ -12,3 +12,4 @@
 - `tf_100.tsv` — polymorphism rates in TFBSs and their flanking regions, using a minimum occurrence threshold of 100
 - `tf_mean.tsv` — mean polymorphism rates across binding sites and flanking regions for each transcription factor
 - `rna_stat.txt` —  nucleotide substitutions at complementary base pairs in RNA secondary structures
+- `tf_families_mean.tsv` — mean polymorphism rates across binding sites and flanking regions for each transcription factor with transcription factor family assignments
