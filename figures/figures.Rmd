@@ -2008,9 +2008,9 @@ make_tf_plot <- function(polymorphism_threshold) {
   return(tf_factors_plot_ecoli)
 }
 
-tf_plot_1 <- make_tf_plot(1)
-tf_plot_2 <- make_tf_plot(5)
-tf_plot_3 <- make_tf_plot(10)
+tf_plot_1 <- make_tf_plot(5)
+tf_plot_2 <- make_tf_plot(10)
+tf_plot_3 <- make_tf_plot(50)
 tf_plot_4 <- make_tf_plot(100)
 
 ```
@@ -2064,6 +2064,463 @@ ggsave(
   width = 14,
   height = 16,
   units = "in",
+  dpi = 300
+)
+```
+Polymorphism fractions within transcription factor binding sites and their flanking regions in B. subtilis Panaroo
+
+```{r}
+tf_factors_bac_all <- read.delim("results/B_subtilis/tf_panaroo.tsv", row.names = NULL) %>% mutate(out_site = (right_site + left_site) / 2)
+
+# Classify TFBSs relative to the neutral zone
+tf_factors_bac_all <- tf_factors_bac_all %>%
+  mutate(real_d = (out_site - in_site) / sqrt(2),
+         zone = case_when(
+           real_d >= sd_low & real_d <= sd_up ~ "Within neutral zone",
+           real_d > sd_up ~ "Above neutral zone",
+           real_d < sd_low ~ "Below neutral zone"
+         ))
+
+tf_factors_bac_all %>% count(zone)
+
+# Highlight selected transcription factors
+tf_factors_bac_all <- tf_factors_bac_all %>%
+  mutate(color_group = ifelse(regulatorName %in% c("CcpA", "Fur", "LexA", "PerR", "PurR", "Spo0A", "Hpr"),
+                              regulatorName, "Other"))
+
+# Calculate the boundaries of the neutral zone
+tf_factors_bac_all <- tf_factors_bac_all %>%
+  mutate(
+    lower_x = mean_x - sd_low / sqrt(2),
+    lower_y = mean_y + sd_low / sqrt(2),
+    upper_x = mean_x - sd_up / sqrt(2),
+    upper_y = mean_y + sd_up / sqrt(2)
+  )
+
+tf_factors_bac_all_sorted <- tf_factors_bac_all %>% arrange(mean_x)
+
+polygon_data <- bind_rows(
+  tf_factors_bac_all_sorted %>% transmute(x = lower_x, y = lower_y),
+  tf_factors_bac_all_sorted %>% arrange(desc(mean_x)) %>% transmute(x = upper_x, y = upper_y)
+)
+
+# Plot polymorphism inside and outside TF binding sites
+
+tf_factors_bac_all_plot <- ggplot() +
+  geom_polygon(data = polygon_data, aes(x = x, y = y), fill = "gray30", alpha = 0.15, inherit.aes = FALSE) +
+  geom_jitter(data = tf_factors_bac_all, aes(x = in_site, y = out_site, color = color_group),
+              width = 0.001, height = 0.001, alpha = 0.8, size = 1.5) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "#006065", linewidth = 1) +
+  labs(
+    x = "Fraction of polymorphic positions in the TF site",
+    y = "Fraction of polymorphic positions in flanking regions",
+    title = expression(italic(B.~subtilis))
+  ) +
+  scale_color_manual(
+    name = "TF",
+    values = c("CcpA" = "#3498db", "Fur" = "red", "LexA" = "darkblue", "PerR" = "#393a41",
+               "PurR" = "#38b000", "Spo0A" = "#ac11ff", "Hpr" = "#f15bb5", "Other" = "#FF8C00"),
+    breaks = c("CcpA", "Fur", "LexA", "PerR", "PurR", "Spo0A", "Hpr", "Other")
+  ) +
+  theme_minimal() +
+    theme(
+    plot.title = element_text(size = 14),
+    axis.text = element_text(size = 12),
+    axis.title = element_text(size = 13),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 11),
+    legend.position = "right",
+  plot.margin = margin(5, 5, 5, 5),
+  aspect.ratio = 1
+)
+
+tf_factors_bac_all_plot
+ggsave("figures/panaroo_bac.png", plot = tf_factors_bac_all_plot, device = 'png', dpi = 300, width = 162.5, height = 120.4, units = "mm")
+```
+
+Test the proportion of B. subtilis TFBSs Panaroo above the neutral zone (Table 1)
+
+```{r}
+res <- binom.test(
+  x = 68,
+  n = 82,
+  p = 0.5,
+  alternative = "two.sided"
+)
+
+cat("Proportion:", round(68 / 82 * 100, 1), "%\n")
+cat("P-value:", res$p.value, "\n")
+```
+Polymorphism fractions within weak transcription factor binding sites and their flanking regions in E. coli (Figure 1a) 
+```{r}
+# Polymorphism threshold and input/output files
+
+tf_factors_ecoli <- read.delim("results/E_coli/tf_1.tsv", row.names = NULL)
+
+# Calculate mean polymorphism in the two flanks and exclude low-confidence sites
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(out_site = (right_site + left_site) / 2) %>%
+  filter(confidenceLevel == "W") 
+
+# Classify points relative to the neutral zone around y = x
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(real_d = (out_site - in_site) / sqrt(2),
+         zone = case_when(
+           real_d >= sd_low & real_d <= sd_up ~ "within neutral zone",
+           real_d > sd_up ~ "above y=x",
+           real_d < sd_low ~ "below y=x"
+         ))
+
+tf_factors_ecoli %>% count(zone)
+
+# Highlight selected transcription factors
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(color_group = ifelse(
+    regulatorName %in% c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac"),
+    regulatorName,
+    "Other"
+  ))
+
+# Calculate the boundaries of the neutral zone
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(lower_x = mean_x - sd_low / sqrt(2),
+         lower_y = mean_y + sd_low / sqrt(2),
+         upper_x = mean_x - sd_up / sqrt(2),
+         upper_y = mean_y + sd_up / sqrt(2))
+
+tf_factors_ecoli_sorted <- tf_factors_ecoli %>% arrange(mean_x)
+
+polygon_data <- bind_rows(
+  tf_factors_ecoli_sorted %>% transmute(x = lower_x, y = lower_y),
+  tf_factors_ecoli_sorted %>% arrange(desc(mean_x)) %>% transmute(x = upper_x, y = upper_y)
+)
+
+# Plot polymorphism inside and outside TF binding sites
+tf_factors_plot_ecoli <- ggplot() +
+  geom_polygon(data = polygon_data, aes(x = x, y = y), fill = "gray30", alpha = 0.15, inherit.aes = FALSE) +
+  geom_jitter(data = tf_factors_ecoli, aes(x = in_site, y = out_site, color = color_group),
+              width = 0.0005, height = 0.0005, alpha = 0.8, size = 1.5) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "#006065", linewidth = 1) +
+  labs(x = "Fraction of polymorphic positions in the TF site",
+       y = "Fraction of polymorphic positions in flanking regions",
+       title = expression(italic(E.~coli))) +
+  scale_color_manual(name = "TF",
+                     values = c("ArcA" = "#3498db", "CRP" = "#38b000", "Fis" = "darkblue",
+                                "Fur" = "red", "H-NS" = "#393a41", "Lrp" = "#ac11ff",
+                                "Nac" = "#f15bb5", "Other" = "orange"),
+                     breaks = c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac", "Other")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 14),
+    axis.text = element_text(size = 12),
+    axis.title = element_text(size = 13),
+    legend.title = element_text(size = 12),
+    legend.text = element_text(size = 11),
+    legend.position = "right",
+  plot.margin = margin(5, 5, 5, 5),
+  aspect.ratio = 1
+  ) 
+
+tf_factors_plot_ecoli
+ggsave("figures/weak_ecoli.png", plot = tf_factors_plot_ecoli, device = 'png', dpi = 300, width = 162.5, height = 120.4, units = "mm")
+```
+
+Test the proportion of E. coli TFBSs weak above the neutral zone (Table 1)
+```{r}
+res <- binom.test(
+  x = 134,
+  n = 134 + 56,
+  p = 0.5,
+  alternative = "two.sided"
+)
+
+cat("Proportion:", round(134 / 190 * 100, 1), "%\n")
+cat("P-value:", res$p.value, "\n")
+```
+
+Comparison of the left and right flank
+```{r}
+tf_factors_ecoli <- read.delim("results/E_coli/tf_1.tsv", row.names = NULL)  %>%
+  filter(confidenceLevel != "W")
+flanks_long <- tf_factors_ecoli %>%
+  select(left_site, right_site) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "flank",
+    values_to = "polymorphism"
+  ) %>%
+  mutate(
+    flank = recode(flank,
+                   left_site = "Left flank",
+                   right_site = "Right flank")
+  )
+
+flanks <- ggplot(flanks_long, aes(x = flank, y = polymorphism, fill = flank)) +
+  geom_boxplot(width = 0.6, alpha = 0.7, outlier.shape = NA) +
+  geom_jitter(aes(color = flank), width = 0.15, alpha = 0.4, size = 1) +
+  scale_fill_manual(values = c(
+    "Left flank" = "#EA8C55",
+    "Right flank" = "#472C52"
+  )) +
+  scale_color_manual(values = c(
+    "Left flank" = "#EA8C55",
+    "Right flank" = "#472C52"
+  )) +
+  labs(
+    x = NULL,
+    y = "Fraction of polymorphic positions"
+  ) +
+  theme_minimal() +  theme(
+    legend.position = "none",
+    axis.text.x = element_text(size = 12),
+    axis.text.y = element_text(size = 12),
+    axis.title.y = element_text(size = 14)
+  )
+wilcox.test(
+  tf_factors_ecoli$left_site,
+  tf_factors_ecoli$right_site,
+  paired = TRUE,
+  exact = FALSE
+)
+tf_factors_ecoli %>%
+  summarise(
+    left_median = median(left_site, na.rm = TRUE),
+    right_median = median(right_site, na.rm = TRUE),
+    median_difference = median(left_site - right_site, na.rm = TRUE)
+  )
+ggsave("figures/left_right_flanks.png", plot = flanks, device = 'png', dpi = 300, width = 180.5, height = 130.4, units = "mm")
+```
+
+Cooriented
+```{r}
+# Polymorphism threshold and input/output files
+
+tf_factors_ecoli <- read.delim("results/E_coli/tf_1.tsv", row.names = NULL)
+
+# Calculate mean polymorphism in the two flanks and exclude low-confidence sites
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(out_site = (right_site + left_site) / 2) %>%
+  filter(confidenceLevel != "W") %>% filter(ort %in% c("sin+/tf-factors/", "sin-/tf-factors/"))
+
+# Classify points relative to the neutral zone around y = x
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(real_d = (out_site - in_site) / sqrt(2),
+         zone = case_when(
+           real_d >= sd_low & real_d <= sd_up ~ "within neutral zone",
+           real_d > sd_up ~ "above y=x",
+           real_d < sd_low ~ "below y=x"
+         ))
+
+tf_factors_ecoli %>% count(zone)
+
+# Highlight selected transcription factors
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(color_group = ifelse(
+    regulatorName %in% c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac"),
+    regulatorName,
+    "Other"
+  ))
+
+# Calculate the boundaries of the neutral zone
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(lower_x = mean_x - sd_low / sqrt(2),
+         lower_y = mean_y + sd_low / sqrt(2),
+         upper_x = mean_x - sd_up / sqrt(2),
+         upper_y = mean_y + sd_up / sqrt(2))
+
+tf_factors_ecoli_sorted <- tf_factors_ecoli %>% arrange(mean_x)
+
+polygon_data <- bind_rows(
+  tf_factors_ecoli_sorted %>% transmute(x = lower_x, y = lower_y),
+  tf_factors_ecoli_sorted %>% arrange(desc(mean_x)) %>% transmute(x = upper_x, y = upper_y)
+)
+
+# Plot polymorphism inside and outside TF binding sites
+tf_factors_plot_ecoli_cooriented <- ggplot() +
+  geom_polygon(data = polygon_data, aes(x = x, y = y), fill = "gray30", alpha = 0.15, inherit.aes = FALSE) +
+  geom_jitter(data = tf_factors_ecoli, aes(x = in_site, y = out_site, color = color_group),
+              width = 0.0005, height = 0.0005, alpha = 0.8, size = 1.5) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "#006065", linewidth = 1) +
+  labs(x = "Fraction of polymorphic positions in the TF site",
+       y = "Fraction of polymorphic positions in flanking regions",
+       title = "Co-oriented IGRs") +
+  scale_color_manual(name = "TF",
+                     values = c("ArcA" = "#3498db", "CRP" = "#38b000", "Fis" = "darkblue",
+                                "Fur" = "red", "H-NS" = "#393a41", "Lrp" = "#ac11ff",
+                                "Nac" = "#f15bb5", "Other" = "orange"),
+                     breaks = c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac", "Other")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 18),
+    axis.text = element_text(size = 16),
+    axis.title = element_text(size = 17),
+    legend.title = element_text(size = 16),
+    legend.text = element_text(size = 15),
+    legend.position = "right",
+  plot.margin = margin(5, 5, 5, 5),
+  aspect.ratio = 1
+  ) 
+
+tf_factors_plot_ecoli_cooriented
+
+```
+
+Test the proportion of E. coli TFBSs above the neutral zone (Table 1)
+```{r}
+res <- binom.test(
+  x = 149,
+  n = 149 + 62,
+  p = 0.5,
+  alternative = "two.sided"
+)
+
+cat("Proportion:", round(149 / 211 * 100, 1), "%\n")
+cat("P-value:", res$p.value, "\n")
+```
+
+
+Divergent
+```{r}
+# Polymorphism threshold and input/output files
+
+tf_factors_ecoli <- read.delim("results/E_coli/tf_1.tsv", row.names = NULL)
+
+# Calculate mean polymorphism in the two flanks and exclude low-confidence sites
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(out_site = (right_site + left_site) / 2) %>%
+  filter(confidenceLevel != "W") %>% filter(ort == "div/tf-factors/")
+
+# Classify points relative to the neutral zone around y = x
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(real_d = (out_site - in_site) / sqrt(2),
+         zone = case_when(
+           real_d >= sd_low & real_d <= sd_up ~ "within neutral zone",
+           real_d > sd_up ~ "above y=x",
+           real_d < sd_low ~ "below y=x"
+         ))
+
+tf_factors_ecoli %>% count(zone)
+
+# Highlight selected transcription factors
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(color_group = ifelse(
+    regulatorName %in% c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac"),
+    regulatorName,
+    "Other"
+  ))
+
+# Calculate the boundaries of the neutral zone
+tf_factors_ecoli <- tf_factors_ecoli %>%
+  mutate(lower_x = mean_x - sd_low / sqrt(2),
+         lower_y = mean_y + sd_low / sqrt(2),
+         upper_x = mean_x - sd_up / sqrt(2),
+         upper_y = mean_y + sd_up / sqrt(2))
+
+tf_factors_ecoli_sorted <- tf_factors_ecoli %>% arrange(mean_x)
+
+polygon_data <- bind_rows(
+  tf_factors_ecoli_sorted %>% transmute(x = lower_x, y = lower_y),
+  tf_factors_ecoli_sorted %>% arrange(desc(mean_x)) %>% transmute(x = upper_x, y = upper_y)
+)
+
+# Plot polymorphism inside and outside TF binding sites
+tf_factors_plot_ecoli_divergent <- ggplot() +
+  geom_polygon(data = polygon_data, aes(x = x, y = y), fill = "gray30", alpha = 0.15, inherit.aes = FALSE) +
+  geom_jitter(data = tf_factors_ecoli, aes(x = in_site, y = out_site, color = color_group),
+              width = 0.0005, height = 0.0005, alpha = 0.8, size = 1.5) +
+  geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "#006065", linewidth = 1) +
+  labs(x = "Fraction of polymorphic positions in the TF site",
+       y = "Fraction of polymorphic positions in flanking regions",
+       title = "Divergent IGRs") +
+  scale_color_manual(name = "TF",
+                     values = c("ArcA" = "#3498db", "CRP" = "#38b000", "Fis" = "darkblue",
+                                "Fur" = "red", "H-NS" = "#393a41", "Lrp" = "#ac11ff",
+                                "Nac" = "#f15bb5", "Other" = "orange"),
+                     breaks = c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac", "Other")) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 18),
+    axis.text = element_text(size = 16),
+    axis.title = element_text(size = 17),
+    legend.title = element_text(size = 16),
+    legend.text = element_text(size = 15),
+    legend.position = "right",
+  plot.margin = margin(5, 5, 5, 5),
+  aspect.ratio = 1
+  ) 
+
+tf_factors_plot_ecoli_divergent
+```
+
+
+```{r}
+res <- binom.test(
+  x = 322,
+  n = 322 + 105,
+  p = 0.5,
+  alternative = "two.sided"
+)
+
+cat("Proportion:", round(322 / 427 * 100, 1), "%\n")
+cat("P-value:", res$p.value, "\n")
+```
+
+
+```{r}
+tf_panel_orientation <-
+  (tf_factors_plot_ecoli_cooriented | tf_factors_plot_ecoli_divergent) +
+  plot_layout(ncol = 2, widths = c(1, 1)) +
+  plot_annotation(tag_levels = "a") &
+  theme(
+    plot.tag = element_text(size = 22, face = "bold")
+  )
+
+ggsave(
+  "figures/tf_factors_orientation.jpeg",
+  plot = tf_panel_orientation,
+  width = 16,
+  height = 8,
+  units = "in",
+  dpi = 300
+)
+```
+
+Palindromic ratio and conservation
+```{r}
+
+tf_factors_ecoli_palindrom <- read.delim(
+  "results/E_coli/tf_mean_with_palindromic_ratio.tsv",
+  row.names = NULL
+)
+
+tf_factors_palindrom_conserv <- tf_factors_ecoli_palindrom %>%
+  mutate(
+    out_site = mean_out_site + 0.001,
+    in_site = mean_in_site + 0.001,
+    conserv = in_site / out_site,
+    log_conserv = log2(conserv)
+  )
+
+
+df <- tf_factors_palindrom_conserv
+
+p <- ggplot(df, aes(x = palindromic_ratio, y = log_conserv)) +
+  geom_point(size = 2.5, alpha = 0.7, colour = "#2b6cb0") +
+  labs(
+    y = "log2 (conserv)",
+    x = "Fraction of palindromic pairs"
+  ) +
+  theme_bw()
+
+p
+
+cor.test(df$log_conserv, df$palindromic_ratio, method = "spearman", exact = FALSE)
+
+ggsave(
+  "results/E_coli/palindromicity_conservation.png",
+  p,
+  width = 7,
+  height = 5,
   dpi = 300
 )
 ```
