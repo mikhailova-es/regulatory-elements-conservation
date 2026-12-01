@@ -2524,3 +2524,141 @@ ggsave(
   dpi = 300
 )
 ```
+Phylogroups and subphylogroups analysis
+```{r}
+make_tf_plot <- function(phylo) {
+
+  input_file <- paste0("results/E_coli/tf_ecoli_", phylo, ".tsv")
+
+  tf_factors_ecoli <- read.delim(input_file, row.names = NULL) %>%
+    mutate(out_site = (right_site + left_site) / 2) %>%
+    filter(confidenceLevel != "W") %>%
+    mutate(
+      real_d = (out_site - in_site) / sqrt(2),
+      zone = case_when(
+        real_d >= sd_low & real_d <= sd_up ~ "within neutral zone",
+        real_d > sd_up ~ "above y=x",
+        real_d < sd_low ~ "below y=x"
+      ),
+      color_group = ifelse(
+        regulatorName %in% c("ArcA", "CRP", "Fis", "Fur", "H-NS", "Lrp", "Nac"),
+        regulatorName,
+        "Other"
+      ),
+      lower_x = mean_x - sd_low / sqrt(2),
+      lower_y = mean_y + sd_low / sqrt(2),
+      upper_x = mean_x - sd_up / sqrt(2),
+      upper_y = mean_y + sd_up / sqrt(2)
+    )
+      # Binomial test: points above vs below the neutral zone
+    zone_counts <- tf_factors_ecoli  %>%
+      count(zone)
+  
+    n_above <- sum(zone_counts$n[zone_counts$zone == "above y=x"])
+    n_below <- sum(zone_counts$n[zone_counts$zone == "below y=x"])
+    n_outside <- n_above + n_below
+    n_neutral <- sum(zone_counts$n[zone_counts$zone == "within neutral zone"])
+    
+    if (n_outside > 0) {
+      res <- binom.test(
+        x = n_above,
+        n = n_outside,
+        p = 0.5,
+        alternative = "two.sided"
+      )
+
+    cat("\nPhylogroup:", phylo, "\n")
+    cat("Points above:", n_above, "\n")
+    cat("Points below:", n_below, "\n")
+    cat("Points within neutral zone:", n_neutral, "\n")
+    cat("Proportion above:", round(n_above / n_outside * 100, 1), "%\n")
+    cat("P-value:", res$p.value, "\n")
+  }
+  tf_factors_ecoli_sorted <- tf_factors_ecoli %>%
+    arrange(mean_x)
+
+  polygon_data <- bind_rows(
+    tf_factors_ecoli_sorted %>%
+      transmute(x = lower_x, y = lower_y),
+    tf_factors_ecoli_sorted %>%
+      arrange(desc(mean_x)) %>%
+      transmute(x = upper_x, y = upper_y)
+  )
+
+  tf_factors_plot_ecoli <- ggplot() +
+    geom_polygon(
+      data = polygon_data,
+      aes(x = x, y = y),
+      fill = "gray30",
+      alpha = 0.15,
+      inherit.aes = FALSE
+    ) +
+    geom_jitter(
+      data = tf_factors_ecoli,
+      aes(x = in_site, y = out_site, color = color_group),
+      width = 0.0005,
+      height = 0.0005,
+      alpha = 0.8,
+      size = 1.5
+    ) +
+    geom_abline(
+      intercept = 0,
+      slope = 1,
+      linetype = "dashed",
+      color = "#006065",
+      linewidth = 1
+    ) +
+    labs(
+      x = "Fraction of polymorphic positions in the TF site",
+      y = "Fraction of polymorphic positions in flanking regions",
+      title = bquote(.(phylo))
+    ) +
+    scale_color_manual(
+      name = "TF",
+      values = c(
+        "ArcA" = "#3498db",
+        "CRP" = "#38b000",
+        "Fis" = "darkblue",
+        "Fur" = "red",
+        "H-NS" = "#393a41",
+        "Lrp" = "#ac11ff",
+        "Nac" = "#f15bb5",
+        "Other" = "orange"
+      ),
+      breaks = c(
+        "ArcA", "CRP", "Fis", "Fur",
+        "H-NS", "Lrp", "Nac", "Other"
+      )
+    ) +
+    theme_minimal() +
+    theme(
+      plot.title = element_text(size = 14),
+      axis.text = element_text(size = 12),
+      axis.title = element_text(size = 13),
+      legend.title = element_text(size = 12),
+      legend.text = element_text(size = 11),
+      legend.position = "right",
+      plot.margin = margin(5, 5, 5, 5),
+      aspect.ratio = 1
+    )
+
+  return(tf_factors_plot_ecoli)
+}
+tf_plot_A <- make_tf_plot("A")
+tf_plot_B1 <- make_tf_plot("B1")
+tf_plot_B2 <- make_tf_plot("B2")
+tf_plot_С <- make_tf_plot("C")
+tf_plot_D <- make_tf_plot("D")
+tf_plot_E <- make_tf_plot("E")
+tf_plot_F <- make_tf_plot("F")
+tf_plot_A_1 <- make_tf_plot("A_1")
+tf_plot_A_2 <- make_tf_plot("A_2")
+tf_plot_A_3 <- make_tf_plot("A_3")
+tf_plot_A_4 <- make_tf_plot("A_4")
+tf_plot_B1_1 <- make_tf_plot("B1_1")
+tf_plot_B1_2 <- make_tf_plot("B1_2")
+tf_plot_B2_1 <- make_tf_plot("B2_1")
+tf_plot_B2_2 <- make_tf_plot("B2_2")
+tf_plot_D_1 <- make_tf_plot("D_1")
+tf_plot_E_1 <- make_tf_plot("E_1")
+```
